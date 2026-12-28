@@ -1,57 +1,59 @@
 package com.wedding.dao;
 
+import com.wedding.exception.DataAccessException;
 import com.wedding.model.Booking;
 import com.wedding.model.VendorCategory;
 import com.wedding.util.DBConnection;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
 public class BookingDAO {
 
-    public int createBooking(Connection conn, Booking b) throws SQLException {
+    public int createBooking(Connection conn, Booking booking) {
         String sql = "INSERT INTO bookings (quotation_id, event_id, vendor_id, wedding_id, amount) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, b.getQuotationId());
-            ps.setInt(2, b.getEventId());
-            ps.setInt(3, b.getVendorId());
-            ps.setInt(4, b.getWeddingId());
-            ps.setBigDecimal(5, b.getAmount());
+            ps.setInt(1, booking.getQuotationId());
+            ps.setInt(2, booking.getEventId());
+            ps.setInt(3, booking.getVendorId());
+            ps.setInt(4, booking.getWeddingId());
+            ps.setBigDecimal(5, booking.getAmount());
             ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    int id = rs.getInt(1);
-                    b.setBookingId(id);
-                    return id;
-                }
-            }
+            int id = extractGeneratedId(ps);
+            booking.setBookingId(id);
+            return id;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to create booking.", e);
         }
-        throw new SQLException("Creating booking failed, no ID obtained.");
     }
 
-    public List<Booking> findByWeddingId(int weddingId) throws SQLException {
-        String sql = baseSelectSql() + " WHERE b.wedding_id = ? ORDER BY e.event_date ASC, b.booked_at DESC";
-        return queryList(sql, weddingId);
+    public List<Booking> findByWeddingId(int weddingId) {
+        return queryList(baseSelectSql() + " WHERE b.wedding_id = ? ORDER BY e.event_date ASC, b.booked_at DESC", weddingId);
     }
 
-    public List<Booking> findByVendorId(int vendorId) throws SQLException {
-        String sql = baseSelectSql() + " WHERE b.vendor_id = ? ORDER BY e.event_date ASC, b.booked_at DESC";
-        return queryList(sql, vendorId);
+    public List<Booking> findByVendorId(int vendorId) {
+        return queryList(baseSelectSql() + " WHERE b.vendor_id = ? ORDER BY e.event_date ASC, b.booked_at DESC", vendorId);
     }
 
-    private List<Booking> queryList(String sql, int id) throws SQLException {
-        List<Booking> list = new ArrayList<>();
+    private List<Booking> queryList(String sql, int id) {
+        List<Booking> bookings = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    list.add(mapRow(rs));
+                    bookings.add(mapRow(rs));
                 }
             }
+            return bookings;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to load bookings.", e);
         }
-        return list;
     }
 
     private String baseSelectSql() {
@@ -62,20 +64,29 @@ public class BookingDAO {
              + "JOIN events e ON b.event_id = e.event_id";
     }
 
+    private int extractGeneratedId(PreparedStatement ps) throws SQLException {
+        try (ResultSet rs = ps.getGeneratedKeys()) {
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        }
+        throw new DataAccessException("Creating booking failed, no ID obtained.");
+    }
+
     private Booking mapRow(ResultSet rs) throws SQLException {
-        Booking b = new Booking();
-        b.setBookingId(rs.getInt("booking_id"));
-        b.setQuotationId(rs.getInt("quotation_id"));
-        b.setEventId(rs.getInt("event_id"));
-        b.setVendorId(rs.getInt("vendor_id"));
-        b.setWeddingId(rs.getInt("wedding_id"));
-        b.setAmount(rs.getBigDecimal("amount"));
-        b.setBookedAt(rs.getTimestamp("booked_at"));
-        b.setVendorName(rs.getString("vendor_name"));
-        b.setCategory(VendorCategory.valueOf(rs.getString("category")));
-        b.setFamilyName(rs.getString("family_name"));
-        b.setEventName(rs.getString("event_name"));
-        b.setEventDate(rs.getDate("event_date"));
-        return b;
+        Booking booking = new Booking();
+        booking.setBookingId(rs.getInt("booking_id"));
+        booking.setQuotationId(rs.getInt("quotation_id"));
+        booking.setEventId(rs.getInt("event_id"));
+        booking.setVendorId(rs.getInt("vendor_id"));
+        booking.setWeddingId(rs.getInt("wedding_id"));
+        booking.setAmount(rs.getBigDecimal("amount"));
+        booking.setBookedAt(rs.getTimestamp("booked_at"));
+        booking.setVendorName(rs.getString("vendor_name"));
+        booking.setCategory(VendorCategory.valueOf(rs.getString("category")));
+        booking.setFamilyName(rs.getString("family_name"));
+        booking.setEventName(rs.getString("event_name"));
+        booking.setEventDate(rs.getDate("event_date"));
+        return booking;
     }
 }

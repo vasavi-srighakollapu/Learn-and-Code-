@@ -1,92 +1,98 @@
 package com.wedding.dao;
 
+import com.wedding.exception.DataAccessException;
 import com.wedding.model.WeddingFamily;
 import com.wedding.util.DBConnection;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Optional;
 
 public class WeddingDAO {
+    private static final String SELECT_COLUMNS =
+            "SELECT wedding_id, user_id, family_name, wedding_date, place, location, guest_count, total_budget "
+            + "FROM weddings ";
 
-    public int createWedding(WeddingFamily wedding) throws SQLException {
+    public int createWedding(WeddingFamily wedding) {
         String sql = "INSERT INTO weddings (user_id, family_name, wedding_date, place, location, guest_count, total_budget) "
                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, wedding.getUserId());
-            ps.setString(2, wedding.getFamilyName());
-            ps.setDate(3, wedding.getWeddingDate());
-            ps.setString(4, wedding.getPlace());
-            ps.setString(5, wedding.getLocation());
-            ps.setInt(6, wedding.getGuestCount());
-            ps.setBigDecimal(7, wedding.getTotalBudget());
+            bindMutableFields(ps, wedding, 2);
             ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    int id = rs.getInt(1);
-                    wedding.setWeddingId(id);
-                    return id;
-                }
-            }
+            int id = extractGeneratedId(ps);
+            wedding.setWeddingId(id);
+            return id;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to create wedding.", e);
         }
-        throw new SQLException("Creating wedding failed, no ID obtained.");
     }
 
-    public void updateWedding(WeddingFamily wedding) throws SQLException {
+    public void updateWedding(WeddingFamily wedding) {
         String sql = "UPDATE weddings SET family_name = ?, wedding_date = ?, place = ?, location = ?, "
                    + "guest_count = ?, total_budget = ? WHERE wedding_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, wedding.getFamilyName());
-            ps.setDate(2, wedding.getWeddingDate());
-            ps.setString(3, wedding.getPlace());
-            ps.setString(4, wedding.getLocation());
-            ps.setInt(5, wedding.getGuestCount());
-            ps.setBigDecimal(6, wedding.getTotalBudget());
+            bindMutableFields(ps, wedding, 1);
             ps.setInt(7, wedding.getWeddingId());
             ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to update wedding.", e);
         }
     }
 
-    public WeddingFamily findByUserId(int userId) throws SQLException {
-        String sql = "SELECT wedding_id, user_id, family_name, wedding_date, place, location, guest_count, total_budget "
-                   + "FROM weddings WHERE user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-            }
-        }
-        return null;
+    public Optional<WeddingFamily> findByUserId(int userId) {
+        return findSingleByInt(SELECT_COLUMNS + "WHERE user_id = ?", userId);
     }
 
-    public WeddingFamily findById(int weddingId) throws SQLException {
-        String sql = "SELECT wedding_id, user_id, family_name, wedding_date, place, location, guest_count, total_budget "
-                   + "FROM weddings WHERE wedding_id = ?";
+    public Optional<WeddingFamily> findById(int weddingId) {
+        return findSingleByInt(SELECT_COLUMNS + "WHERE wedding_id = ?", weddingId);
+    }
+
+    private Optional<WeddingFamily> findSingleByInt(String sql, int id) {
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, weddingId);
+            ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
+                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to load wedding details.", e);
+        }
+    }
+
+    private void bindMutableFields(PreparedStatement ps, WeddingFamily wedding, int startIndex) throws SQLException {
+        ps.setString(startIndex, wedding.getFamilyName());
+        ps.setDate(startIndex + 1, wedding.getWeddingDate());
+        ps.setString(startIndex + 2, wedding.getPlace());
+        ps.setString(startIndex + 3, wedding.getLocation());
+        ps.setInt(startIndex + 4, wedding.getGuestCount());
+        ps.setBigDecimal(startIndex + 5, wedding.getTotalBudget());
+    }
+
+    private int extractGeneratedId(PreparedStatement ps) throws SQLException {
+        try (ResultSet rs = ps.getGeneratedKeys()) {
+            if (rs.next()) {
+                return rs.getInt(1);
             }
         }
-        return null;
+        throw new DataAccessException("Creating wedding failed, no ID obtained.");
     }
 
     private WeddingFamily mapRow(ResultSet rs) throws SQLException {
-        WeddingFamily w = new WeddingFamily();
-        w.setWeddingId(rs.getInt("wedding_id"));
-        w.setUserId(rs.getInt("user_id"));
-        w.setFamilyName(rs.getString("family_name"));
-        w.setWeddingDate(rs.getDate("wedding_date"));
-        w.setPlace(rs.getString("place"));
-        w.setLocation(rs.getString("location"));
-        w.setGuestCount(rs.getInt("guest_count"));
-        w.setTotalBudget(rs.getBigDecimal("total_budget"));
-        return w;
+        WeddingFamily wedding = new WeddingFamily();
+        wedding.setWeddingId(rs.getInt("wedding_id"));
+        wedding.setUserId(rs.getInt("user_id"));
+        wedding.setFamilyName(rs.getString("family_name"));
+        wedding.setWeddingDate(rs.getDate("wedding_date"));
+        wedding.setPlace(rs.getString("place"));
+        wedding.setLocation(rs.getString("location"));
+        wedding.setGuestCount(rs.getInt("guest_count"));
+        wedding.setTotalBudget(rs.getBigDecimal("total_budget"));
+        return wedding;
     }
 }

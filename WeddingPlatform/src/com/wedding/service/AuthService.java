@@ -5,26 +5,23 @@ import com.wedding.model.Role;
 import com.wedding.model.User;
 import com.wedding.util.PasswordUtil;
 
-import java.sql.SQLException;
+import java.util.Optional;
 
 public class AuthService {
     private final UserDAO userDAO = new UserDAO();
 
-    public User register(String username, String password, Role role) throws SQLException {
-        if (username == null || username.isBlank()) {
-            throw new IllegalArgumentException("Username cannot be empty.");
-        }
-        if (password == null || password.length() < 4) {
-            throw new IllegalArgumentException("Password must be at least 4 characters.");
-        }
-        if (userDAO.findByUsername(username.trim()) != null) {
+    public User register(String username, String password, Role role) {
+        validateCredentials(username, password);
+        String trimmedUsername = username.trim();
+        if (userDAO.findByUsername(trimmedUsername).isPresent()) {
             throw new IllegalArgumentException("Username already exists.");
         }
+
         String salt = PasswordUtil.generateSalt();
         String hash = PasswordUtil.hashPassword(password, salt);
 
         User user = new User();
-        user.setUsername(username.trim());
+        user.setUsername(trimmedUsername);
         user.setSalt(salt);
         user.setPasswordHash(hash);
         user.setRole(role);
@@ -32,17 +29,20 @@ public class AuthService {
         return user;
     }
 
-    public User login(String username, String password) throws SQLException {
+    public Optional<User> login(String username, String password) {
         if (username == null || password == null) {
-            return null;
+            return Optional.empty();
         }
-        User user = userDAO.findByUsername(username.trim());
-        if (user == null) {
-            return null;
+        return userDAO.findByUsername(username.trim())
+                .filter(user -> PasswordUtil.verifyPassword(password, user.getSalt(), user.getPasswordHash()));
+    }
+
+    private void validateCredentials(String username, String password) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be empty.");
         }
-        if (PasswordUtil.verifyPassword(password, user.getSalt(), user.getPasswordHash())) {
-            return user;
+        if (password == null || password.length() < 4) {
+            throw new IllegalArgumentException("Password must be at least 4 characters.");
         }
-        return null;
     }
 }

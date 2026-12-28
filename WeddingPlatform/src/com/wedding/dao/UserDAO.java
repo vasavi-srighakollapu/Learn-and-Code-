@@ -1,14 +1,22 @@
 package com.wedding.dao;
 
+import com.wedding.exception.DataAccessException;
 import com.wedding.model.Role;
 import com.wedding.model.User;
 import com.wedding.util.DBConnection;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Optional;
 
 public class UserDAO {
+    private static final String SELECT_COLUMNS =
+            "SELECT user_id, username, password_hash, salt, role, created_at FROM users ";
 
-    public int createUser(User user) throws SQLException {
+    public int createUser(User user) {
         String sql = "INSERT INTO users (username, password_hash, salt, role) VALUES (?, ?, ?, ?)";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -17,53 +25,59 @@ public class UserDAO {
             ps.setString(3, user.getSalt());
             ps.setString(4, user.getRole().name());
             ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    int id = rs.getInt(1);
-                    user.setUserId(id);
-                    return id;
-                }
-            }
+            int id = extractGeneratedId(ps, "user");
+            user.setUserId(id);
+            return id;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to create user.", e);
         }
-        throw new SQLException("Creating user failed, no ID obtained.");
     }
 
-    public User findByUsername(String username) throws SQLException {
-        String sql = "SELECT user_id, username, password_hash, salt, role, created_at FROM users WHERE username = ?";
+    public Optional<User> findByUsername(String username) {
+        String sql = SELECT_COLUMNS + "WHERE username = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, username);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-            }
+            return fetchSingleUser(ps);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to find user by username.", e);
         }
-        return null;
     }
 
-    public User findById(int userId) throws SQLException {
-        String sql = "SELECT user_id, username, password_hash, salt, role, created_at FROM users WHERE user_id = ?";
+    public Optional<User> findById(int userId) {
+        String sql = SELECT_COLUMNS + "WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
+            return fetchSingleUser(ps);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to find user by ID.", e);
+        }
+    }
+
+    private Optional<User> fetchSingleUser(PreparedStatement ps) throws SQLException {
+        try (ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+        }
+    }
+
+    private int extractGeneratedId(PreparedStatement ps, String entityName) throws SQLException {
+        try (ResultSet rs = ps.getGeneratedKeys()) {
+            if (rs.next()) {
+                return rs.getInt(1);
             }
         }
-        return null;
+        throw new DataAccessException("Creating " + entityName + " failed, no ID obtained.");
     }
 
     private User mapRow(ResultSet rs) throws SQLException {
-        User u = new User();
-        u.setUserId(rs.getInt("user_id"));
-        u.setUsername(rs.getString("username"));
-        u.setPasswordHash(rs.getString("password_hash"));
-        u.setSalt(rs.getString("salt"));
-        u.setRole(Role.valueOf(rs.getString("role")));
-        u.setCreatedAt(rs.getTimestamp("created_at"));
-        return u;
+        User user = new User();
+        user.setUserId(rs.getInt("user_id"));
+        user.setUsername(rs.getString("username"));
+        user.setPasswordHash(rs.getString("password_hash"));
+        user.setSalt(rs.getString("salt"));
+        user.setRole(Role.valueOf(rs.getString("role")));
+        user.setCreatedAt(rs.getTimestamp("created_at"));
+        return user;
     }
 }

@@ -9,6 +9,7 @@ public class Event {
     private int weddingId;
     private String eventName;
     private Date eventDate;
+    private int guestCount;
     private BigDecimal allocatedBudget = BigDecimal.ZERO;
     private BigDecimal committedAmount = BigDecimal.ZERO;
 
@@ -25,6 +26,9 @@ public class Event {
 
     public Date getEventDate() { return eventDate; }
     public void setEventDate(Date eventDate) { this.eventDate = eventDate; }
+
+    public int getGuestCount() { return guestCount; }
+    public void setGuestCount(int guestCount) { this.guestCount = guestCount; }
 
     public BigDecimal getAllocatedBudget() { return allocatedBudget; }
     public void setAllocatedBudget(BigDecimal allocatedBudget) { this.allocatedBudget = allocatedBudget; }

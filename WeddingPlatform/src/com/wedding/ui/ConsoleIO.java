@@ -39,6 +39,16 @@ public class ConsoleIO {
         }
     }
 
+    public int readPositiveInt(String prompt) {
+        while (true) {
+            int value = readInt(prompt);
+            if (value > 0) {
+                return value;
+            }
+            System.out.println("Please enter a number greater than zero.");
+        }
+    }
+
     public BigDecimal readBigDecimal(String prompt) {
         while (true) {
             String line = readLine(prompt);

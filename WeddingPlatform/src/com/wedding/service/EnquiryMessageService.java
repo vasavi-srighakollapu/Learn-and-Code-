@@ -22,7 +22,7 @@ public class EnquiryMessageService {
                 request.vendor().getVendorId(),
                 request.event().getEventId(),
                 request.requestedCategory(),
-                request.wedding().getGuestCount(),
+                request.event().getGuestCount(),
                 sharedBudget);
         messageDAO.sendMessage(conversationId, request.senderUserId(), request.enquiryText());
         eventDAO.updateServiceStatus(request.event().getEventId(), request.requestedCategory(), ServiceStatus.ENQUIRY_SENT);

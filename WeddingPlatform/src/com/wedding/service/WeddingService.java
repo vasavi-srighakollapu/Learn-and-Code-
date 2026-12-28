@@ -30,11 +30,14 @@ public class WeddingService {
                 : createNewWeddingWithDefaultEvents(request);
     }
 
-    public Event addEvent(int weddingId, String eventName, Date eventDate) {
+    public Event addEvent(int weddingId, String eventName, Date eventDate, int guestCount) {
         if (eventName == null || eventName.isBlank()) {
             throw new IllegalArgumentException("Event name cannot be empty.");
         }
-        Event event = buildEmptyEvent(weddingId, eventName.trim(), eventDate);
+        if (guestCount <= 0) {
+            throw new IllegalArgumentException("Event guest count must be greater than zero.");
+        }
+        Event event = buildEmptyEvent(weddingId, eventName.trim(), eventDate, guestCount);
         eventDAO.createEvent(event);
         return event;
     }
@@ -99,7 +102,8 @@ public class WeddingService {
         weddingDAO.createWedding(wedding);
         for (String eventName : DEFAULT_EVENTS) {
             Date eventDate = request.eventDates().getOrDefault(eventName, request.weddingDate());
-            eventDAO.createEvent(buildEmptyEvent(wedding.getWeddingId(), eventName, eventDate));
+            int eventGuests = request.eventGuestCounts().getOrDefault(eventName, request.guestCount());
+            eventDAO.createEvent(buildEmptyEvent(wedding.getWeddingId(), eventName, eventDate, eventGuests));
         }
         return wedding;
     }
@@ -112,12 +116,11 @@ public class WeddingService {
         }
         populateWeddingFields(existing, request);
         weddingDAO.updateWedding(existing);
-        if (!request.eventDates().isEmpty()) {
+        if (!request.eventDates().isEmpty() || !request.eventGuestCounts().isEmpty()) {
             for (Event event : eventDAO.findByWeddingId(existing.getWeddingId())) {
-                Date updatedDate = request.eventDates().get(event.getEventName());
-                if (updatedDate != null) {
-                    eventDAO.updateEventDate(event.getEventId(), updatedDate);
-                }
+                Date updatedDate = request.eventDates().getOrDefault(event.getEventName(), event.getEventDate());
+                int updatedGuests = request.eventGuestCounts().getOrDefault(event.getEventName(), event.getGuestCount());
+                eventDAO.updateEventDetails(event.getEventId(), updatedDate, updatedGuests);
             }
         }
         return existing;
@@ -132,11 +135,12 @@ public class WeddingService {
         wedding.setTotalBudget(request.totalBudget());
     }
 
-    private Event buildEmptyEvent(int weddingId, String eventName, Date eventDate) {
+    private Event buildEmptyEvent(int weddingId, String eventName, Date eventDate, int guestCount) {
         Event event = new Event();
         event.setWeddingId(weddingId);
         event.setEventName(eventName);
         event.setEventDate(eventDate);
+        event.setGuestCount(guestCount);
         event.setAllocatedBudget(BigDecimal.ZERO);
         event.setCommittedAmount(BigDecimal.ZERO);
         return event;
@@ -154,6 +158,11 @@ public class WeddingService {
         }
         if (request.guestCount() <= 0) {
             throw new IllegalArgumentException("Guest count must be greater than zero.");
+        }
+        for (Integer count : request.eventGuestCounts().values()) {
+            if (count == null || count <= 0) {
+                throw new IllegalArgumentException("Each event guest count must be greater than zero.");
+            }
         }
         if (request.totalBudget() == null || request.totalBudget().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Total budget must be greater than zero.");

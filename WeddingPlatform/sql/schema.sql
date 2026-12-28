@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS events (
     wedding_id INT NOT NULL,
     event_name VARCHAR(100) NOT NULL,
     event_date DATE NOT NULL,
+    guest_count INT NOT NULL DEFAULT 1 CHECK (guest_count > 0),
     allocated_budget DECIMAL(12, 2) NOT NULL DEFAULT 0.00 CHECK (allocated_budget >= 0),
     committed_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00 CHECK (committed_amount >= 0),
     FOREIGN KEY (wedding_id) REFERENCES weddings(wedding_id) ON DELETE CASCADE,

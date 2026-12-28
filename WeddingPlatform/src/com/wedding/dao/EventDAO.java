@@ -9,6 +9,7 @@ import com.wedding.util.DBConnection;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -18,56 +19,64 @@ import java.util.List;
 import java.util.Optional;
 
 public class EventDAO {
+    private static volatile boolean guestCountColumnVerified = false;
 
     public int createEvent(Event event) {
-        String sql = "INSERT INTO events (wedding_id, event_name, event_date, allocated_budget, committed_amount) "
-                   + "VALUES (?, ?, ?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, event.getWeddingId());
-            ps.setString(2, event.getEventName());
-            ps.setDate(3, event.getEventDate());
-            ps.setBigDecimal(4, event.getAllocatedBudget());
-            ps.setBigDecimal(5, event.getCommittedAmount());
-            ps.executeUpdate();
-            int id = extractGeneratedId(ps);
-            event.setEventId(id);
-            initializeEventServices(conn, id);
-            return id;
+        String sql = "INSERT INTO events (wedding_id, event_name, event_date, guest_count, allocated_budget, committed_amount) "
+                   + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection()) {
+            ensureGuestCountColumn(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                ps.setInt(1, event.getWeddingId());
+                ps.setString(2, event.getEventName());
+                ps.setDate(3, event.getEventDate());
+                ps.setInt(4, event.getGuestCount());
+                ps.setBigDecimal(5, event.getAllocatedBudget());
+                ps.setBigDecimal(6, event.getCommittedAmount());
+                ps.executeUpdate();
+                int id = extractGeneratedId(ps);
+                event.setEventId(id);
+                initializeEventServices(conn, id);
+                return id;
+            }
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to create event.", e);
+            throw new DataAccessException("Failed to create event: " + e.getMessage(), e);
         }
     }
 
     public List<Event> findByWeddingId(int weddingId) {
-        String sql = "SELECT event_id, wedding_id, event_name, event_date, allocated_budget, committed_amount "
+        String sql = "SELECT event_id, wedding_id, event_name, event_date, guest_count, allocated_budget, committed_amount "
                    + "FROM events WHERE wedding_id = ? ORDER BY event_date ASC, event_id ASC";
         List<Event> events = new ArrayList<>();
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, weddingId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    events.add(mapEventRow(rs));
+        try (Connection conn = DBConnection.getConnection()) {
+            ensureGuestCountColumn(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, weddingId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        events.add(mapEventRow(rs));
+                    }
                 }
+                return events;
             }
-            return events;
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to load events for wedding.", e);
+            throw new DataAccessException("Failed to load events for wedding: " + e.getMessage(), e);
         }
     }
 
     public Optional<Event> findById(int eventId) {
-        String sql = "SELECT event_id, wedding_id, event_name, event_date, allocated_budget, committed_amount "
+        String sql = "SELECT event_id, wedding_id, event_name, event_date, guest_count, allocated_budget, committed_amount "
                    + "FROM events WHERE event_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, eventId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapEventRow(rs)) : Optional.empty();
+        try (Connection conn = DBConnection.getConnection()) {
+            ensureGuestCountColumn(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, eventId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(mapEventRow(rs)) : Optional.empty();
+                }
             }
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to find event.", e);
+            throw new DataAccessException("Failed to find event: " + e.getMessage(), e);
         }
     }
 
@@ -83,15 +92,16 @@ public class EventDAO {
         }
     }
 
-    public void updateEventDate(int eventId, java.sql.Date eventDate) {
-        String sql = "UPDATE events SET event_date = ? WHERE event_id = ?";
+    public void updateEventDetails(int eventId, java.sql.Date eventDate, int guestCount) {
+        String sql = "UPDATE events SET event_date = ?, guest_count = ? WHERE event_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setDate(1, eventDate);
-            ps.setInt(2, eventId);
+            ps.setInt(2, guestCount);
+            ps.setInt(3, eventId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to update event date.", e);
+            throw new DataAccessException("Failed to update event details.", e);
         }
     }
 
@@ -182,12 +192,29 @@ public class EventDAO {
         throw new DataAccessException("Creating event failed, no ID obtained.");
     }
 
+    private void ensureGuestCountColumn(Connection conn) throws SQLException {
+        if (guestCountColumnVerified) {
+            return;
+        }
+        DatabaseMetaData meta = conn.getMetaData();
+        try (ResultSet rs = meta.getColumns(conn.getCatalog(), null, "events", "guest_count")) {
+            if (!rs.next()) {
+                try (Statement st = conn.createStatement()) {
+                    st.executeUpdate(
+                            "ALTER TABLE events ADD COLUMN guest_count INT NOT NULL DEFAULT 1 CHECK (guest_count > 0) AFTER event_date");
+                }
+            }
+        }
+        guestCountColumnVerified = true;
+    }
+
     private Event mapEventRow(ResultSet rs) throws SQLException {
         Event event = new Event();
         event.setEventId(rs.getInt("event_id"));
         event.setWeddingId(rs.getInt("wedding_id"));
         event.setEventName(rs.getString("event_name"));
         event.setEventDate(rs.getDate("event_date"));
+        event.setGuestCount(rs.getInt("guest_count"));
         event.setAllocatedBudget(rs.getBigDecimal("allocated_budget"));
         event.setCommittedAmount(rs.getBigDecimal("committed_amount"));
         return event;

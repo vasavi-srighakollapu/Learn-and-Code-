@@ -120,12 +120,19 @@ public class FamilyController {
         Date weddingDate = io.readDate("Wedding Date (YYYY-MM-DD): ");
         String place = io.readLine("Place / Venue City: ");
         String location = io.readLine("Location / Address: ");
-        int guestCount = io.readInt("Guest Count: ");
+        int guestCount = io.readPositiveInt("Overall Wedding Guest Count: ");
         BigDecimal totalBudget = io.readBigDecimal("Total Wedding Budget: ");
-        Map<String, Date> eventDates = readEventDates(WeddingService.DEFAULT_EVENTS);
+
+        Map<String, Date> eventDates = new LinkedHashMap<>();
+        Map<String, Integer> eventGuestCounts = new LinkedHashMap<>();
+        System.out.println("\nEnter date and guest count for each event:");
+        for (String eventName : WeddingService.DEFAULT_EVENTS) {
+            eventDates.put(eventName, io.readDate(eventName + " Date (YYYY-MM-DD): "));
+            eventGuestCounts.put(eventName, io.readPositiveInt(eventName + " Guest Count: "));
+        }
 
         WeddingSetupRequest request = new WeddingSetupRequest(
-                userId, familyName, weddingDate, place, location, guestCount, totalBudget, eventDates);
+                userId, familyName, weddingDate, place, location, guestCount, totalBudget, eventDates, eventGuestCounts);
         weddingService.setupWedding(request);
         System.out.println("Wedding details saved!");
     }
@@ -140,8 +147,10 @@ public class FamilyController {
 
         List<Event> events = weddingService.getEvents(wedding.getWeddingId());
         Map<String, Date> eventDates = new LinkedHashMap<>();
+        Map<String, Integer> eventGuestCounts = new LinkedHashMap<>();
         for (Event event : events) {
             eventDates.put(event.getEventName(), event.getEventDate());
+            eventGuestCounts.put(event.getEventName(), event.getGuestCount());
         }
 
         while (true) {
@@ -152,7 +161,7 @@ public class FamilyController {
             System.out.println("4. Location      : " + location);
             System.out.println("5. Guest Count   : " + guestCount);
             System.out.println("6. Total Budget  : " + totalBudget);
-            System.out.println("7. Event Dates   : " + eventDates);
+            System.out.println("7. Event Dates & Guest Counts");
             System.out.println("8. Save & Back");
             System.out.println("0. Back without saving");
 
@@ -162,12 +171,13 @@ public class FamilyController {
                 case 2 -> weddingDate = io.readDate("New Wedding Date (YYYY-MM-DD): ");
                 case 3 -> place = io.readLine("New Place / Venue City: ");
                 case 4 -> location = io.readLine("New Location / Address: ");
-                case 5 -> guestCount = io.readInt("New Guest Count: ");
+                case 5 -> guestCount = io.readPositiveInt("New Guest Count: ");
                 case 6 -> totalBudget = io.readBigDecimal("New Total Wedding Budget: ");
-                case 7 -> editEventDates(events, eventDates);
+                case 7 -> editEventDetails(events, eventDates, eventGuestCounts);
                 case 8 -> {
                     weddingService.setupWedding(new WeddingSetupRequest(
-                            userId, familyName, weddingDate, place, location, guestCount, totalBudget, eventDates));
+                            userId, familyName, weddingDate, place, location, guestCount, totalBudget,
+                            eventDates, eventGuestCounts));
                     System.out.println("Wedding details saved!");
                     return;
                 }
@@ -177,16 +187,16 @@ public class FamilyController {
         }
     }
 
-    private void editEventDates(List<Event> events, Map<String, Date> eventDates) {
+    private void editEventDetails(List<Event> events, Map<String, Date> eventDates, Map<String, Integer> eventGuestCounts) {
         if (events.isEmpty()) {
             System.out.println("No events found.");
             return;
         }
         while (true) {
-            System.out.println("\nSelect event date to update:");
+            System.out.println("\nSelect event to update date & guest count:");
             for (int i = 0; i < events.size(); i++) {
                 String name = events.get(i).getEventName();
-                System.out.printf("%d. %s (%s)%n", i + 1, name, eventDates.get(name));
+                System.out.printf("%d. %s (%s, %d guests)%n", i + 1, name, eventDates.get(name), eventGuestCounts.get(name));
             }
             System.out.println("0. Done");
             int index = io.readInt("Event number: ") - 1;
@@ -199,25 +209,15 @@ public class FamilyController {
             }
             String eventName = events.get(index).getEventName();
             eventDates.put(eventName, io.readDate("New " + eventName + " Date (YYYY-MM-DD): "));
+            eventGuestCounts.put(eventName, io.readPositiveInt("New " + eventName + " Guest Count: "));
         }
-    }
-
-    private Map<String, Date> readEventDates(List<String> eventNames) {
-        if (eventNames.isEmpty()) {
-            return Map.of();
-        }
-        System.out.println("\nEnter dates for each event:");
-        Map<String, Date> eventDates = new LinkedHashMap<>();
-        for (String eventName : eventNames) {
-            eventDates.put(eventName, io.readDate(eventName + " Date (YYYY-MM-DD): "));
-        }
-        return eventDates;
     }
 
     private void addCustomEvent(WeddingFamily wedding) {
         String name = io.readLine("Event Name: ");
         Date date = io.readDate("Event Date (YYYY-MM-DD): ");
-        weddingService.addEvent(wedding.getWeddingId(), name, date);
+        int guests = io.readPositiveInt("Event Guest Count: ");
+        weddingService.addEvent(wedding.getWeddingId(), name, date, guests);
         System.out.println("Event '" + name + "' added.");
     }
 
@@ -234,8 +234,8 @@ public class FamilyController {
     }
 
     private void printEventSummary(Event event) {
-        System.out.printf("%n[%s] (%s) | Budget: %s | Committed: %s | Remaining: %s | Usage: %.2f%%%n",
-                event.getEventName(), event.getEventDate(), event.getAllocatedBudget(),
+        System.out.printf("%n[%s] (%s | Guests: %d) | Budget: %s | Committed: %s | Remaining: %s | Usage: %.2f%%%n",
+                event.getEventName(), event.getEventDate(), event.getGuestCount(), event.getAllocatedBudget(),
                 event.getCommittedAmount(), event.getRemainingBudget(), event.getUtilizationPercentage());
         List<EventService> services = weddingService.getEventServices(event.getEventId());
         StringBuilder summary = new StringBuilder("  Services: ");

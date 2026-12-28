@@ -12,9 +12,11 @@ public record WeddingSetupRequest(
         String location,
         int guestCount,
         BigDecimal totalBudget,
-        Map<String, Date> eventDates
+        Map<String, Date> eventDates,
+        Map<String, Integer> eventGuestCounts
 ) {
     public WeddingSetupRequest {
         eventDates = eventDates == null ? Map.of() : Map.copyOf(eventDates);
+        eventGuestCounts = eventGuestCounts == null ? Map.of() : Map.copyOf(eventGuestCounts);
     }
 }

@@ -15,8 +15,17 @@ import java.util.Optional;
 public class WeddingService {
     public static final List<String> DEFAULT_EVENTS = List.of("Haldi", "Sangeet", "Wedding", "Reception");
 
-    private final WeddingDAO weddingDAO = new WeddingDAO();
-    private final EventDAO eventDAO = new EventDAO();
+    private final WeddingDAO weddingDAO;
+    private final EventDAO eventDAO;
+
+    public WeddingService() {
+        this(new WeddingDAO(), new EventDAO());
+    }
+
+    public WeddingService(WeddingDAO weddingDAO, EventDAO eventDAO) {
+        this.weddingDAO = weddingDAO;
+        this.eventDAO = eventDAO;
+    }
 
     public Optional<WeddingFamily> getWeddingByUserId(int userId) {
         return weddingDAO.findByUserId(userId);

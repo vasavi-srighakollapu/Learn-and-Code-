@@ -7,9 +7,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 public class DBConnection {
-    private static final String URL = "jdbc:mysql://localhost:3306/wedding_platform";
-    private static final String USER = "root";
-    private static final String PASSWORD = "VasaviMySQL@123";
+    private static final String DEFAULT_URL = "jdbc:mysql://localhost:3306/wedding_platform";
+    private static final String DEFAULT_USER = "root";
 
     @FunctionalInterface
     public interface SqlTransaction {
@@ -17,11 +16,23 @@ public class DBConnection {
     }
 
     public static Connection getConnection() {
+        String url = getEnvOrDefault("DB_URL", DEFAULT_URL);
+        String user = getEnvOrDefault("DB_USER", DEFAULT_USER);
+        String password = System.getenv("DB_PASSWORD");
+        if (password == null || password.isBlank()) {
+            throw new DataAccessException(
+                    "DB_PASSWORD environment variable is not set. Set DB_PASSWORD before running.");
+        }
         try {
-            return DriverManager.getConnection(URL, USER, PASSWORD);
+            return DriverManager.getConnection(url, user, password);
         } catch (SQLException e) {
             throw new DataAccessException("Unable to connect to the database: " + e.getMessage(), e);
         }
+    }
+
+    private static String getEnvOrDefault(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return (value == null || value.isBlank()) ? defaultValue : value.trim();
     }
 
     public static void executeInTransaction(SqlTransaction transaction) {

@@ -1,0 +1,12 @@
+# Compiled Java output
+WeddingPlatform/out/
+*.class
+
+# Third-party JARs
+WeddingPlatform/lib/
+*.jar
+
+# Local environment & OS files
+.env
+.DS_Store
+Thumbs.db

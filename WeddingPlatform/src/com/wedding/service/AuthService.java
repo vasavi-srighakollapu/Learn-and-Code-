@@ -8,7 +8,15 @@ import com.wedding.util.PasswordUtil;
 import java.util.Optional;
 
 public class AuthService {
-    private final UserDAO userDAO = new UserDAO();
+    private final UserDAO userDAO;
+
+    public AuthService() {
+        this(new UserDAO());
+    }
+
+    public AuthService(UserDAO userDAO) {
+        this.userDAO = userDAO;
+    }
 
     public User register(String username, String password, Role role) {
         validateCredentials(username, password);

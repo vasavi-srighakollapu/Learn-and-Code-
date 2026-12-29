@@ -18,12 +18,28 @@ import com.wedding.util.DBConnection;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class QuotationBookingService {
-    private final QuotationDAO quotationDAO = new QuotationDAO();
-    private final BookingDAO bookingDAO = new BookingDAO();
-    private final EventDAO eventDAO = new EventDAO();
-    private final MessageDAO messageDAO = new MessageDAO();
+    private final QuotationDAO quotationDAO;
+    private final BookingDAO bookingDAO;
+    private final EventDAO eventDAO;
+    private final MessageDAO messageDAO;
+    private final Consumer<DBConnection.SqlTransaction> transactionRunner;
+
+    public QuotationBookingService() {
+        this(new QuotationDAO(), new BookingDAO(), new EventDAO(), new MessageDAO(), DBConnection::executeInTransaction);
+    }
+
+    public QuotationBookingService(QuotationDAO quotationDAO, BookingDAO bookingDAO,
+                                   EventDAO eventDAO, MessageDAO messageDAO,
+                                   Consumer<DBConnection.SqlTransaction> transactionRunner) {
+        this.quotationDAO = quotationDAO;
+        this.bookingDAO = bookingDAO;
+        this.eventDAO = eventDAO;
+        this.messageDAO = messageDAO;
+        this.transactionRunner = transactionRunner;
+    }
 
     public Quotation sendFinalQuotation(QuotationRequest request) {
         Conversation conversation = requireVendorConversation(request.vendorId(), request.conversationId());
@@ -139,7 +155,7 @@ public class QuotationBookingService {
     }
 
     private void confirmQuotationBooking(int weddingId, Quotation quotation) {
-        DBConnection.executeInTransaction(conn -> {
+        transactionRunner.accept(conn -> {
             quotationDAO.updateStatus(conn, quotation.getQuotationId(), QuotationStatus.ACCEPTED);
             bookingDAO.createBooking(conn, buildBooking(weddingId, quotation));
             eventDAO.addCommittedAmount(conn, quotation.getEventId(), quotation.getTotalAmount());

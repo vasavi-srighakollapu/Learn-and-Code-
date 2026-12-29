@@ -1,0 +1,9 @@
+{
+  "java.project.sourcePaths": [
+    "WeddingPlatform/src"
+  ],
+  "java.project.outputPath": "WeddingPlatform/out",
+  "java.project.referencedLibraries": [
+    "WeddingPlatform/lib/**/*.jar"
+  ]
+}
